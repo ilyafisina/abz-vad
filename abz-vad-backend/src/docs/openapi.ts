@@ -53,6 +53,9 @@ const ops: Record<string, Record<string, Op>> = {
   '/stocks': { get: { tag: 'Остатки', summary: 'Остатки: ?warehouseId, ?categoryId, ?search, ?sort, ?lowStock' } },
   '/stocks/{warehouseId}': { get: { tag: 'Остатки', summary: 'Остатки склада' } },
   '/stocks/product/{productId}': { get: { tag: 'Остатки', summary: 'Остатки товара по доступным складам' } },
+  '/stocks/product/{productId}/movements': {
+    get: { tag: 'Остатки', summary: 'Движение товара: ?warehouseId, ?dateFrom, ?dateTo → начальный остаток, движения с нарастающим остатком, итоги, ожидаемые поступления' },
+  },
 
   '/operations': { get: { tag: 'Операции', summary: 'История: ?type, ?warehouseId, ?productId, ?userId, ?dateFrom, ?dateTo' } },
   '/operations/{id}': { get: { tag: 'Операции', summary: 'Детали операции' } },

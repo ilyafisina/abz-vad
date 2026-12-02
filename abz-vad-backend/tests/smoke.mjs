@@ -152,7 +152,22 @@ const rj = await call('POST', `/operations/${wo2.id}/reject`, { token: T.mgr, bo
 const after2 = await stockOf(sand.id, whInert);
 check('отклонение: остаток прежний, резерв снят', data(rj)?.status === 'REJECTED' && after2.quantity === after.quantity && after2.reservedQuantity === after.reservedQuantity, rj.json);
 
-console.log('4. Сводка и аудит');
+console.log('4. Движение товара');
+const mvAll = data(await call('GET', `/stocks/product/${sand.id}/movements`, { token: T.adm }));
+check('остаток по движениям = фактическому остатку', mvAll?.closingBalance === mvAll?.currentQuantity, mvAll && { closing: mvAll.closingBalance, current: mvAll.currentQuantity });
+check('приход − расход + начальный = конечный', mvAll && Math.abs(Number(mvAll.openingBalance) + Number(mvAll.totalIn) - Number(mvAll.totalOut) - Number(mvAll.closingBalance)) < 1e-9);
+const mvWh = data(await call('GET', `/stocks/product/${sand.id}/movements?warehouseId=${whInert}`, { token: T.s1 }));
+const whStock = await stockOf(sand.id, whInert);
+check('по складу: конечный остаток = остатку склада', mvWh?.closingBalance === whStock.quantity, { closing: mvWh?.closingBalance, stock: whStock.quantity });
+check('в движении есть приход по накладной и выдача с получателем', mvWh?.rows.some((r) => r.documentNumber === 'ТН-501') && mvWh.rows.some((r) => Number(r.quantity) < 0 && r.counterparty));
+const today = new Date().toISOString().slice(0, 10);
+const mvToday = data(await call('GET', `/stocks/product/${sand.id}/movements?warehouseId=${whInert}&dateFrom=${today}&dateTo=${today}`, { token: T.s1 }));
+check('за сегодня: начальный остаток учитывает прошлые движения', mvToday && Math.abs(Number(mvToday.openingBalance) + Number(mvToday.totalIn) - Number(mvToday.totalOut) - Number(whStock.quantity)) < 1e-9, mvToday && { o: mvToday.openingBalance, i: mvToday.totalIn, out: mvToday.totalOut });
+check('чужой склад в движении → 403', (await call('GET', `/stocks/product/${sand.id}/movements?warehouseId=${whSite2}`, { token: T.s1 })).status === 403);
+const bitumMv = data(await call('GET', `/stocks/product/${(await product('АБПХ-0020')).id}/movements`, { token: T.adm }));
+check('ожидаемые поступления по заказанной заявке', bitumMv?.expected?.some((e) => e.kind === 'REQUEST'), bitumMv?.expected);
+
+console.log('5. Сводка и аудит');
 const dash = data(await call('GET', '/dashboard/summary', { token: T.mgr }));
 check('сводка менеджера содержит входящие', typeof dash?.requestsInbox === 'number' && typeof dash.writeOffsToApprove === 'number', dash);
 const audit = data(await call('GET', `/audit?entityType=REQUEST&entityId=${rid}`, { token: T.adm }));

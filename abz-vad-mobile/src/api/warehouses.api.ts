@@ -1,4 +1,4 @@
-import type { ListParams, Site, Warehouse, WarehouseStock } from '@/types';
+import type { ListParams, ProductMovements, Site, Warehouse, WarehouseStock } from '@/types';
 
 import { get, getPaginated, patch, post } from './client';
 
@@ -27,4 +27,6 @@ export const stocksApi = {
   byWarehouse: (warehouseId: number, params?: StockListParams) =>
     getPaginated<WarehouseStock>(`/stocks/${warehouseId}`, { params }),
   byProduct: (productId: number) => get<WarehouseStock[]>(`/stocks/product/${productId}`),
+  movements: (productId: number, params: { warehouseId?: number; dateFrom?: string; dateTo?: string }) =>
+    get<ProductMovements>(`/stocks/product/${productId}/movements`, { params }),
 };

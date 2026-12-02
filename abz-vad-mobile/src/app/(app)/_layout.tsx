@@ -32,6 +32,7 @@ export default function AppLayout() {
       <Stack.Screen name="dashboard" options={{ title: 'АБЗ-ВАД', headerRight: () => <NotificationsButton /> }} />
       <Stack.Screen name="inventory/index" options={{ title: 'Остатки' }} />
       <Stack.Screen name="inventory/[id]" options={{ title: 'Карточка товара' }} />
+      <Stack.Screen name="inventory/movements/[id]" options={{ title: 'Движение товара' }} />
       <Stack.Screen name="operations/index" options={{ title: 'История операций' }} />
       <Stack.Screen name="operations/receipt" options={{ title: 'Приход' }} />
       <Stack.Screen name="operations/expense" options={{ title: 'Расход' }} />

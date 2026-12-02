@@ -14,6 +14,7 @@ export const queryKeys = {
   product: (id: number) => ['products', 'detail', id] as const,
   stocks: (params?: object) => ['stocks', params ?? {}] as const,
   productStocks: (id: number) => ['stocks', 'product', id] as const,
+  productMovements: (id: number, params: object) => ['stocks', 'movements', id, params] as const,
   operations: (params?: object) => ['operations', params ?? {}] as const,
   operation: (id: number) => ['operations', 'detail', id] as const,
   transfers: (params?: object) => ['transfers', params ?? {}] as const,

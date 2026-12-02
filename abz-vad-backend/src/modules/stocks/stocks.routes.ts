@@ -8,7 +8,8 @@ import { validate } from '../../middleware/validate.middleware.js';
 import { mapStock, stockInclude } from '../../services/mappers.js';
 import type { AuthUser } from '../../types/express.js';
 import { ok } from '../../utils/http.js';
-import { paginationSchema } from '../../utils/pagination.js';
+import { isoDate, paginationSchema } from '../../utils/pagination.js';
+import { productMovements } from './movements.service.js';
 
 const listQuery = paginationSchema.extend({
   warehouseId: z.coerce.number().int().positive().optional(),
@@ -92,6 +93,18 @@ stocksRouter.get('/product/:productId', async (req: Request, res: Response) => {
     orderBy: { warehouseId: 'asc' },
   });
   ok(res, rows.map(mapStock));
+});
+
+const movementQuery = z.object({
+  warehouseId: z.coerce.number().int().positive().optional(),
+  dateFrom: isoDate.optional(),
+  dateTo: isoDate.optional(),
+});
+const productParams = z.object({ productId: z.coerce.number().int().positive() });
+
+/** Карточка движения товара за период (с нарастающим остатком). */
+stocksRouter.get('/product/:productId/movements', validate({ params: productParams, query: movementQuery }), async (req: Request, res: Response) => {
+  ok(res, await productMovements(req.user!, req.valid.params.productId, req.valid.query));
 });
 
 stocksRouter.get('/:warehouseId', requireWarehouseParam(), validate({ query: listQuery }), async (req: Request, res: Response) => {

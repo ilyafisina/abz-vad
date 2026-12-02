@@ -253,6 +253,54 @@ export interface AuditLog {
   createdAt: string;
 }
 
+/** Строка карточки движения товара. quantity со знаком: «+» поступление, «−» расход. */
+export interface MovementRow {
+  id: number;
+  operationId: number;
+  operationNumber: string;
+  operationType: OperationType;
+  expenseKind?: ExpenseKind | null;
+  label: string;
+  date: string;
+  warehouse: { id: number; name: string };
+  quantity: Decimal;
+  /** Остаток после операции (нарастающим итогом). */
+  balance: Decimal;
+  counterparty?: string | null;
+  documentNumber?: string | null;
+  documentDate?: string | null;
+  basis?: string | null;
+  user: UserBrief;
+  request?: { id: number; requestNumber: string } | null;
+  transfer?: { id: number; transferNumber: string } | null;
+}
+
+export interface ExpectedIncoming {
+  kind: 'REQUEST' | 'TRANSFER';
+  id: number;
+  number: string;
+  quantity: Decimal;
+  warehouse: string;
+  source?: string | null;
+  expectedDate?: string | null;
+}
+
+export interface ProductMovements {
+  product: Product;
+  period: { dateFrom: string | null; dateTo: string | null };
+  warehouseId: number | null;
+  openingBalance: Decimal;
+  totalIn: Decimal;
+  totalOut: Decimal;
+  closingBalance: Decimal;
+  currentQuantity: Decimal;
+  reservedQuantity: Decimal;
+  stocks: { warehouse: { id: number; name: string }; quantity: Decimal; reservedQuantity: Decimal; availableQuantity: Decimal }[];
+  expected: ExpectedIncoming[];
+  truncated: boolean;
+  rows: MovementRow[];
+}
+
 export interface DashboardSummary {
   productsCount?: number;
   /** Заявки, ждущие действия пользователя (по роли). */
