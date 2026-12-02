@@ -1,0 +1,60 @@
+{
+  "expo": {
+    "name": "АБЗ-ВАД",
+    "slug": "abz-vad-mobile",
+    "version": "1.0.0",
+    "scheme": "abzvad",
+    "orientation": "portrait",
+    "icon": "./assets/images/logo1.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "ru.abzvad.mobile",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Камера используется для сканирования кода АБПХ, QR-кода и штрихкода товара."
+      }
+    },
+    "android": {
+      "package": "ru.abzvad.mobile",
+      "adaptiveIcon": {
+        "backgroundColor": "#111827",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Камера используется для сканирования кода АБПХ, QR-кода и штрихкода товара.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 160,
+          "resizeMode": "contain",
+          "backgroundColor": "#F3F4F6",
+          "dark": {
+            "backgroundColor": "#111827"
+          }
+        }
+      ],
+      "expo-status-bar",
+      "expo-sqlite"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

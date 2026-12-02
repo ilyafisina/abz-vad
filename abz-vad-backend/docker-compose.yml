@@ -1,0 +1,29 @@
+# Запасной вариант: MySQL в Docker на порту 3307 (основной — локальный MySQL Server на 3306).
+# Для использования поменяйте порт в DATABASE_URL на 3307 и пользователя на root.
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: abz-vad-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: abz_vad
+      MYSQL_USER: abz_vad
+      MYSQL_PASSWORD: abz_vad_dev_password
+      MYSQL_ROOT_PASSWORD: abz_vad_root_dev_password
+      TZ: UTC
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --default-time-zone=+00:00
+    ports:
+      - "3307:3306"
+    volumes:
+      - abz_vad_mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-pabz_vad_root_dev_password"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  abz_vad_mysql:
