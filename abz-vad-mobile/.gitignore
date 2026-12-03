@@ -39,3 +39,10 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# Подпись релиза Android — ключ и пароли только локально
+/keystore/
+release-signing.properties
+
+# Пароли ключа подписи для EAS — только локально
+credentials.json

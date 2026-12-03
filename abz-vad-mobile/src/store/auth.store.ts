@@ -2,6 +2,7 @@ import { create } from 'zustand';
 
 import { authApi } from '@/api/auth.api';
 import { setUnauthorizedHandler } from '@/api/client';
+import { loadServerUrl } from '@/config/server';
 import { tokenStorage } from '@/services/token-storage';
 import type { User } from '@/types';
 
@@ -26,6 +27,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   bootstrap: async () => {
     if (get().status === 'loading') return;
     set({ status: 'loading' });
+    await loadServerUrl(); // адрес сервера, сохранённый пользователем
     const token = await tokenStorage.getAccessToken();
     if (!token) {
       set({ status: 'unauthenticated', user: null });

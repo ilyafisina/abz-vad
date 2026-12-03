@@ -1,6 +1,7 @@
 import axios, { AxiosError, type AxiosRequestConfig } from 'axios';
 
 import { env } from '@/config/env';
+import { getApiUrl } from '@/config/server';
 import { tokenStorage } from '@/services/token-storage';
 import type { ApiErrorBody, ApiResponse, Paginated } from '@/types';
 
@@ -24,12 +25,14 @@ export function setUnauthorizedHandler(handler: () => void) {
 }
 
 export const api = axios.create({
-  baseURL: env.apiUrl,
+  baseURL: getApiUrl(),
   timeout: env.requestTimeoutMs,
   headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
 });
 
 api.interceptors.request.use(async (config) => {
+  // Адрес можно сменить в приложении без перезапуска.
+  config.baseURL = getApiUrl();
   const token = await tokenStorage.getAccessToken();
   // Токен передаётся только в заголовке, никогда в URL (ТЗ, п. 13).
   if (token) config.headers.Authorization = `Bearer ${token}`;
@@ -43,7 +46,7 @@ async function refreshAccessToken(): Promise<string | null> {
   if (!refreshToken) return null;
   try {
     const { data } = await axios.post<ApiResponse<{ accessToken: string; refreshToken?: string }>>(
-      `${env.apiUrl}/auth/refresh`,
+      `${getApiUrl()}/auth/refresh`,
       { refreshToken },
       { timeout: env.requestTimeoutMs },
     );
@@ -83,7 +86,7 @@ function toApiError(error: AxiosError<ApiErrorBody>): ApiError {
     const message =
       error.code === 'ECONNABORTED'
         ? 'Сервер не ответил вовремя. Проверьте соединение.'
-        : `Нет соединения с сервером (${env.apiUrl}). Проверьте, что сервер запущен и телефон в той же Wi-Fi сети.`;
+        : `Нет соединения с сервером (${getApiUrl()}). Проверьте, что сервер запущен, телефон в той же Wi-Fi сети, а адрес сервера указан верно (экран входа → «Сервер»).`;
     return new ApiError(message, null, 'NETWORK_ERROR');
   }
   const body = error.response.data;

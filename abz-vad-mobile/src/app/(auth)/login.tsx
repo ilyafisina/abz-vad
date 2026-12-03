@@ -8,6 +8,7 @@ import { AppText, PrimaryButton, ScreenContainer } from '@/components/common';
 import { InlineError } from '@/components/feedback/States';
 import { TextInput } from '@/components/forms/TextInput';
 import { env } from '@/config/env';
+import { ServerSettings } from '@/features/auth/ServerSettings';
 import { loginSchema, type LoginForm } from '@/schemas/auth.schema';
 import { useAuthStore } from '@/store/auth.store';
 import { radius, spacing, useTheme } from '@/theme';
@@ -96,11 +97,7 @@ export default function LoginScreen() {
         <AppText variant="caption" secondary style={{ textAlign: 'center' }}>
           Учётные записи выдаёт администратор · v{env.appVersion}
         </AppText>
-        {__DEV__ ? (
-          <AppText variant="caption" secondary style={{ textAlign: 'center' }}>
-            Сервер: {env.apiUrl}
-          </AppText>
-        ) : null}
+        <ServerSettings />
       </ScreenContainer>
   );
 }
