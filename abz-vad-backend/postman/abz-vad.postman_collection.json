@@ -1,0 +1,110 @@
+{
+  "info": {
+    "name": "АБЗ-ВАД API — тест-кейсы",
+    "description": "Ручные тест-кейсы REST API АБЗ-ВАД. Запускать по порядку: TC-01 сохраняет токен и склад, TC-03 — товар. Перед запуском: сервер запущен (npm run dev), база заполнена seed-данными. Ожидаемый результат — в описании каждого запроса.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000/api/v1" },
+    { "key": "username", "value": "sklad1" },
+    { "key": "password", "value": "Sklad12345" },
+    { "key": "token", "value": "" },
+    { "key": "warehouseId", "value": "" },
+    { "key": "productId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "TC-01 Успешный вход кладовщика",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// Не проверка, а сохранение данных для следующих запросов",
+              "const d = pm.response.json().data;",
+              "if (d) {",
+              "  pm.collectionVariables.set('token', d.accessToken);",
+              "  const wh = d.user.warehouses.find(w => w.name === 'Склад инертных материалов') || d.user.warehouses[0];",
+              "  pm.collectionVariables.set('warehouseId', wh.id);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"username\": \"{{username}}\",\n  \"password\": \"{{password}}\"\n}" },
+        "url": "{{baseUrl}}/auth/login",
+        "description": "Ожидается: 200 OK; success = true; в data есть accessToken и refreshToken; data.user.role = WAREHOUSEMAN; data.user.warehouses не пустой."
+      }
+    },
+    {
+      "name": "TC-02 Вход с неверным паролем",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"username\": \"{{username}}\",\n  \"password\": \"WrongPass123\"\n}" },
+        "url": "{{baseUrl}}/auth/login",
+        "description": "Ожидается: 401 Unauthorized; success = false; error.code = UNAUTHORIZED; сообщение «Неверный логин или пароль»; токенов в ответе нет."
+      }
+    },
+    {
+      "name": "TC-03 Поиск товара по коду АБПХ",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const d = pm.response.json().data;",
+              "if (d) pm.collectionVariables.set('productId', d.id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+        "url": "{{baseUrl}}/products/code/АБПХ-0010",
+        "description": "Ожидается: 200 OK; data.abkhCode = АБПХ-0010; есть name, unit, category."
+      }
+    },
+    {
+      "name": "TC-04 (шаги 1 и 4) Остаток товара по складам",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+        "url": "{{baseUrl}}/stocks/product/{{productId}}",
+        "description": "Вспомогательный запрос для TC-04: выполнить до и после выдачи и сравнить quantity по складу {{warehouseId}}."
+      }
+    },
+    {
+      "name": "TC-04 Выдача больше доступного остатка",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{token}}" },
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Idempotency-Key", "value": "{{$guid}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"warehouseId\": {{warehouseId}},\n  \"expenseKind\": \"PRODUCTION\",\n  \"recipient\": \"АБС-1, смена 1\",\n  \"items\": [{ \"productId\": {{productId}}, \"quantity\": \"999999\" }]\n}"
+        },
+        "url": "{{baseUrl}}/operations/expense",
+        "description": "Ожидается: 409 Conflict; error.code = INSUFFICIENT_STOCK; операция не создана, остаток товара не изменился (проверить GET /stocks/product/{{productId}})."
+      }
+    },
+    {
+      "name": "TC-05 Кладовщик запрашивает список пользователей",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+        "url": "{{baseUrl}}/users",
+        "description": "Ожидается: 403 Forbidden; error.code = FORBIDDEN; список пользователей не возвращается (раздел доступен только администратору)."
+      }
+    }
+  ]
+}

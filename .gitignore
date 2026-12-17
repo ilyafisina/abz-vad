@@ -1,0 +1,25 @@
+# Документы курсовой и ТЗ — вне репозитория кода
+*.docx
+*.pdf
+*.qea
+*.drawio
+*.drawio.png
+ТЗ/
+
+# Зависимости, сборка, логи
+node_modules/
+*.log
+
+# Локальные настройки и секреты
+.env
+.env.local
+.env*.local
+.claude/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Установщики и прочие бинарники
+*.msi
+*.exe

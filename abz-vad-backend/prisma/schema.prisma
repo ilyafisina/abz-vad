@@ -1,0 +1,539 @@
+// Схема БД АБЗ-ВАД (ТЗ, раздел 10). MySQL 8, InnoDB, utf8mb4.
+// Имена таблиц и колонок — snake_case (как в ТЗ), в коде — camelCase.
+// Правила удаления: справочники и учётные записи не удаляются каскадно (Restrict) —
+// записи деактивируются флагом is_active, чтобы не терять историю операций.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+// ───────────────────────────── Пользователи и доступ ─────────────────────────────
+
+enum RoleName {
+  ADMIN
+  MANAGER
+  WAREHOUSEMAN
+}
+
+model Role {
+  id          Int      @id @default(autoincrement())
+  name        RoleName @unique
+  description String?  @db.VarChar(255)
+  users       User[]
+
+  @@map("roles")
+}
+
+model User {
+  id           Int      @id @default(autoincrement())
+  fullName     String   @map("full_name") @db.VarChar(150)
+  username     String   @unique @db.VarChar(64)
+  passwordHash String   @map("password_hash") @db.VarChar(100)
+  roleId       Int      @map("role_id")
+  phone        String?  @db.VarChar(32)
+  email        String?  @db.VarChar(150)
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  role                  Role                   @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  warehouses            UserWarehouse[]
+  refreshTokens         RefreshToken[]
+  pushTokens            PushToken[]
+  operations            StockOperation[]       @relation("OperationUser")
+  operationsApproved    StockOperation[]       @relation("OperationApprovedBy")
+  requestsOrdered       Request[]              @relation("RequestOrderedBy")
+  transfersCreated      Transfer[]             @relation("TransferCreatedBy")
+  transfersApproved     Transfer[]             @relation("TransferApprovedBy")
+  requestsCreated       Request[]              @relation("RequestCreatedBy")
+  requestsApproved      Request[]              @relation("RequestApprovedBy")
+  requestStatusHistory  RequestStatusHistory[]
+  inventoryChecks       InventoryCheck[]
+  notifications         Notification[]
+  auditLogs             AuditLog[]
+
+  @@index([roleId])
+  @@map("users")
+}
+
+model UserWarehouse {
+  id          Int @id @default(autoincrement())
+  userId      Int @map("user_id")
+  warehouseId Int @map("warehouse_id")
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  warehouse Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, warehouseId])
+  @@index([warehouseId])
+  @@map("user_warehouses")
+}
+
+model RefreshToken {
+  id        Int       @id @default(autoincrement())
+  userId    Int       @map("user_id")
+  /// SHA-256 от токена; сам токен в БД не хранится
+  tokenHash String    @unique @map("token_hash") @db.Char(64)
+  expiresAt DateTime  @map("expires_at")
+  revokedAt DateTime? @map("revoked_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+model PushToken {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @map("user_id")
+  token     String   @unique @db.VarChar(255)
+  platform  String   @db.VarChar(16)
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("push_tokens")
+}
+
+// ───────────────────────────── Площадки и склады ─────────────────────────────
+
+model Site {
+  id          Int         @id @default(autoincrement())
+  name        String      @unique @db.VarChar(150)
+  address     String?     @db.VarChar(255)
+  description String?     @db.Text
+  isActive    Boolean     @default(true) @map("is_active")
+  warehouses  Warehouse[]
+
+  @@map("sites")
+}
+
+model Warehouse {
+  id          Int     @id @default(autoincrement())
+  siteId      Int     @map("site_id")
+  name        String  @db.VarChar(150)
+  description String? @db.Text
+  isActive    Boolean @default(true) @map("is_active")
+
+  site                  Site             @relation(fields: [siteId], references: [id], onDelete: Restrict)
+  users                 UserWarehouse[]
+  stocks                WarehouseStock[]
+  operations            StockOperation[]
+  transfersOut          Transfer[]       @relation("TransferSource")
+  transfersIn           Transfer[]       @relation("TransferDestination")
+  requests              Request[]
+  inventoryChecks       InventoryCheck[]
+
+  @@unique([siteId, name])
+  @@map("warehouses")
+}
+
+// ───────────────────────────── Номенклатура ─────────────────────────────
+
+model Category {
+  id          Int       @id @default(autoincrement())
+  name        String    @unique @db.VarChar(100)
+  description String?   @db.VarChar(255)
+  products    Product[]
+
+  @@map("categories")
+}
+
+model Product {
+  id          Int      @id @default(autoincrement())
+  name        String   @db.VarChar(200)
+  categoryId  Int      @map("category_id")
+  /// Код АБПХ — основной уникальный идентификатор товара
+  abkhCode    String   @unique @map("abkh_code") @db.VarChar(64)
+  barcode     String?  @unique @db.VarChar(128)
+  unit        String   @db.VarChar(16)
+  description String?  @db.Text
+  minStock    Decimal? @map("min_stock") @db.Decimal(15, 3)
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  category            Category              @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  stocks              WarehouseStock[]
+  operationItems      StockOperationItem[]
+  transferItems       TransferItem[]
+  requestItems        RequestItem[]
+  inventoryCheckItems InventoryCheckItem[]
+
+  @@index([categoryId])
+  @@index([name])
+  @@map("products")
+}
+
+// ───────────────────────────── Остатки ─────────────────────────────
+
+model WarehouseStock {
+  id               Int      @id @default(autoincrement())
+  warehouseId      Int      @map("warehouse_id")
+  productId        Int      @map("product_id")
+  /// Физический остаток
+  quantity         Decimal  @default(0) @db.Decimal(15, 3)
+  /// Зарезервировано под одобренные перемещения
+  reservedQuantity Decimal  @default(0) @map("reserved_quantity") @db.Decimal(15, 3)
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  warehouse Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  product   Product   @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@unique([warehouseId, productId])
+  @@index([productId])
+  @@map("warehouse_stocks")
+}
+
+// ───────────────────────────── Складские операции ─────────────────────────────
+
+enum OperationType {
+  RECEIPT
+  EXPENSE
+  ADJUSTMENT
+  INVENTORY
+  /// Движение по перемещению (списание у отправителя / приход у получателя)
+  TRANSFER
+}
+
+enum OperationStatus {
+  DRAFT
+  /// Списание ждёт утверждения менеджером (количество зарезервировано)
+  PENDING_APPROVAL
+  COMPLETED
+  REJECTED
+  CANCELLED
+}
+
+/// Вид выдачи со склада
+enum ExpenseKind {
+  PRODUCTION
+  REPAIR
+  EMPLOYEE
+  WRITE_OFF
+  OTHER
+}
+
+model StockOperation {
+  id              Int             @id @default(autoincrement())
+  operationNumber String          @unique @map("operation_number") @db.VarChar(32)
+  operationType   OperationType   @map("operation_type")
+  warehouseId     Int             @map("warehouse_id")
+  userId          Int             @map("user_id")
+  status          OperationStatus @default(COMPLETED)
+  /// Основание / причина (для прихода формируется из накладной)
+  basis           String?         @db.VarChar(255)
+  supplier        String?         @db.VarChar(255)
+  /// № первичного документа (накладной)
+  documentNumber  String?         @map("document_number") @db.VarChar(64)
+  documentDate    DateTime?       @map("document_date") @db.Date
+  expenseKind     ExpenseKind?    @map("expense_kind")
+  /// Получатель выдачи: участок, техника (гос. №), сотрудник
+  recipient       String?         @db.VarChar(255)
+  comment         String?         @db.Text
+  transferId      Int?            @map("transfer_id")
+  inventoryCheckId Int?           @map("inventory_check_id")
+  requestId       Int?            @map("request_id")
+  approvedById    Int?            @map("approved_by")
+  approvedAt      DateTime?       @map("approved_at")
+  rejectReason    String?         @map("reject_reason") @db.Text
+  createdAt       DateTime        @default(now()) @map("created_at")
+  completedAt     DateTime?       @map("completed_at")
+
+  warehouse      Warehouse            @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  user           User                 @relation("OperationUser", fields: [userId], references: [id], onDelete: Restrict)
+  approvedBy     User?                @relation("OperationApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
+  request        Request?             @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  transfer       Transfer?            @relation(fields: [transferId], references: [id], onDelete: Restrict)
+  inventoryCheck InventoryCheck?      @relation(fields: [inventoryCheckId], references: [id], onDelete: Restrict)
+  items          StockOperationItem[]
+
+  @@index([warehouseId, createdAt])
+  @@index([operationType, createdAt])
+  @@index([userId])
+  @@index([transferId])
+  @@index([requestId])
+  @@index([status])
+  @@map("stock_operations")
+}
+
+model StockOperationItem {
+  id          Int     @id @default(autoincrement())
+  operationId Int     @map("operation_id")
+  productId   Int     @map("product_id")
+  /// Для RECEIPT/EXPENSE — положительное; для ADJUSTMENT/INVENTORY — со знаком (+/−)
+  quantity    Decimal @db.Decimal(15, 3)
+  unit        String  @db.VarChar(16)
+
+  operation StockOperation @relation(fields: [operationId], references: [id], onDelete: Restrict)
+  product   Product        @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@index([operationId])
+  @@index([productId])
+  @@map("stock_operation_items")
+}
+
+// ───────────────────────────── Перемещения ─────────────────────────────
+
+enum TransferStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  IN_TRANSIT
+  RECEIVING
+  COMPLETED
+  CANCELLED
+}
+
+model Transfer {
+  id                     Int            @id @default(autoincrement())
+  transferNumber         String         @unique @map("transfer_number") @db.VarChar(32)
+  sourceWarehouseId      Int            @map("source_warehouse_id")
+  destinationWarehouseId Int            @map("destination_warehouse_id")
+  createdById            Int            @map("created_by")
+  approvedById           Int?           @map("approved_by")
+  status                 TransferStatus @default(DRAFT)
+  comment                String?        @db.Text
+  cancelReason           String?        @map("cancel_reason") @db.Text
+  receiveComment         String?        @map("receive_comment") @db.Text
+  /// Заявка, которую обеспечивает перемещение
+  requestId              Int?           @map("request_id")
+  createdAt              DateTime       @default(now()) @map("created_at")
+  approvedAt             DateTime?      @map("approved_at")
+  shippedAt              DateTime?      @map("shipped_at")
+  completedAt            DateTime?      @map("completed_at")
+
+  sourceWarehouse      Warehouse        @relation("TransferSource", fields: [sourceWarehouseId], references: [id], onDelete: Restrict)
+  destinationWarehouse Warehouse        @relation("TransferDestination", fields: [destinationWarehouseId], references: [id], onDelete: Restrict)
+  createdBy            User             @relation("TransferCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  approvedBy           User?            @relation("TransferApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
+  request              Request?         @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  items                TransferItem[]
+  operations           StockOperation[]
+
+  @@index([status])
+  @@index([sourceWarehouseId])
+  @@index([destinationWarehouseId])
+  @@map("transfers")
+}
+
+model TransferItem {
+  id               Int      @id @default(autoincrement())
+  transferId       Int      @map("transfer_id")
+  productId        Int      @map("product_id")
+  quantity         Decimal  @db.Decimal(15, 3)
+  receivedQuantity Decimal? @map("received_quantity") @db.Decimal(15, 3)
+
+  transfer Transfer @relation(fields: [transferId], references: [id], onDelete: Cascade)
+  product  Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@unique([transferId, productId])
+  @@map("transfer_items")
+}
+
+// ───────────────────────────── Заявки ─────────────────────────────
+
+/// Способ обеспечения потребности (выбирается при согласовании)
+enum FulfillmentType {
+  PURCHASE
+  TRANSFER
+}
+
+/// Жизненный цикл заявки — см. docs/PROCESSES.md в мобильном проекте
+enum RequestStatus {
+  DRAFT
+  /// Ждёт согласования менеджером склада
+  PENDING_APPROVAL
+  /// Согласована, передана в снабжение (администратору)
+  APPROVED
+  /// Заказана у поставщика / обеспечивается перемещением
+  IN_PROGRESS
+  PARTIALLY_RECEIVED
+  DONE
+  REJECTED
+  CANCELLED
+}
+
+model Request {
+  id            Int              @id @default(autoincrement())
+  requestNumber String           @unique @map("request_number") @db.VarChar(32)
+  fulfillment   FulfillmentType?
+  warehouseId   Int              @map("warehouse_id")
+  createdById   Int              @map("created_by")
+  approvedById  Int?             @map("approved_by")
+  status        RequestStatus    @default(DRAFT)
+  /// Обоснование потребности
+  reason        String           @db.Text
+  comment       String?          @db.Text
+  supplier      String?          @db.VarChar(255)
+  /// № счёта / заказа у поставщика
+  orderNumber   String?          @map("order_number") @db.VarChar(64)
+  expectedDate  DateTime?        @map("expected_date") @db.Date
+  orderedById   Int?             @map("ordered_by")
+  orderedAt     DateTime?        @map("ordered_at")
+  /// Причина досрочного закрытия (недопоставка)
+  closeReason   String?          @map("close_reason") @db.Text
+  createdAt     DateTime         @default(now()) @map("created_at")
+  updatedAt     DateTime         @updatedAt @map("updated_at")
+
+  warehouse  Warehouse              @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  createdBy  User                   @relation("RequestCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  approvedBy User?                  @relation("RequestApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
+  orderedBy  User?                  @relation("RequestOrderedBy", fields: [orderedById], references: [id], onDelete: Restrict)
+  items      RequestItem[]
+  history    RequestStatusHistory[]
+  operations StockOperation[]
+  transfers  Transfer[]
+
+  @@index([status])
+  @@index([warehouseId])
+  @@index([createdById])
+  @@map("requests")
+}
+
+model RequestItem {
+  id               Int      @id @default(autoincrement())
+  requestId        Int      @map("request_id")
+  /// null — новая позиция, которой ещё нет в справочнике (см. itemName)
+  productId        Int?     @map("product_id")
+  itemName         String?  @map("item_name") @db.VarChar(200)
+  quantity         Decimal  @db.Decimal(15, 3)
+  unit             String   @db.VarChar(16)
+  receivedQuantity Decimal  @default(0) @map("received_quantity") @db.Decimal(15, 3)
+  comment          String?  @db.VarChar(500)
+
+  request Request  @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  product Product? @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@index([requestId])
+  @@map("request_items")
+}
+
+model RequestStatusHistory {
+  id        Int           @id @default(autoincrement())
+  requestId Int           @map("request_id")
+  status    RequestStatus
+  userId    Int           @map("user_id")
+  reason    String?       @db.Text
+  createdAt DateTime      @default(now()) @map("created_at")
+
+  request Request @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([requestId])
+  @@map("request_status_history")
+}
+
+// ───────────────────────────── Инвентаризация ─────────────────────────────
+
+enum InventoryCheckStatus {
+  DRAFT
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+model InventoryCheck {
+  id          Int                  @id @default(autoincrement())
+  warehouseId Int                  @map("warehouse_id")
+  createdById Int                  @map("created_by")
+  status      InventoryCheckStatus @default(IN_PROGRESS)
+  comment     String?              @db.Text
+  createdAt   DateTime             @default(now()) @map("created_at")
+  completedAt DateTime?            @map("completed_at")
+
+  warehouse  Warehouse            @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  createdBy  User                 @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  items      InventoryCheckItem[]
+  operations StockOperation[]
+
+  @@index([warehouseId])
+  @@map("inventory_checks")
+}
+
+model InventoryCheckItem {
+  id               Int      @id @default(autoincrement())
+  inventoryCheckId Int      @map("inventory_check_id")
+  productId        Int      @map("product_id")
+  /// Учётный остаток на момент подтверждения (на момент создания — предварительный)
+  systemQuantity   Decimal  @map("system_quantity") @db.Decimal(15, 3)
+  actualQuantity   Decimal? @map("actual_quantity") @db.Decimal(15, 3)
+  difference       Decimal? @db.Decimal(15, 3)
+
+  inventoryCheck InventoryCheck @relation(fields: [inventoryCheckId], references: [id], onDelete: Cascade)
+  product        Product        @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@unique([inventoryCheckId, productId])
+  @@map("inventory_check_items")
+}
+
+// ───────────────────────────── Уведомления и аудит ─────────────────────────────
+
+model Notification {
+  id               Int      @id @default(autoincrement())
+  userId           Int      @map("user_id")
+  title            String   @db.VarChar(200)
+  message          String   @db.Text
+  notificationType String   @map("notification_type") @db.VarChar(64)
+  entityType       String?  @map("entity_type") @db.VarChar(32)
+  entityId         Int?     @map("entity_id")
+  isRead           Boolean  @default(false) @map("is_read")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt])
+  @@map("notifications")
+}
+
+model AuditLog {
+  id         Int      @id @default(autoincrement())
+  userId     Int?     @map("user_id")
+  action     String   @db.VarChar(100)
+  entityType String   @map("entity_type") @db.VarChar(32)
+  entityId   Int?     @map("entity_id")
+  oldValues  Json?    @map("old_values")
+  newValues  Json?    @map("new_values")
+  ipAddress  String?  @map("ip_address") @db.VarChar(64)
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([entityType, entityId])
+  @@index([userId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+// ───────────────────────────── Служебные таблицы ─────────────────────────────
+
+/// Защита от повторного проведения (ТЗ, п. 14.2)
+model IdempotencyKey {
+  id           Int      @id @default(autoincrement())
+  key          String   @db.VarChar(64)
+  userId       Int      @map("user_id")
+  endpoint     String   @db.VarChar(128)
+  statusCode   Int      @map("status_code")
+  responseBody Json     @map("response_body")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@unique([userId, key])
+  @@index([createdAt])
+  @@map("idempotency_keys")
+}
+
+/// Сквозная нумерация документов: id = "<префикс>-<год>"
+model DocumentCounter {
+  id    String @id @db.VarChar(32)
+  value Int
+
+  @@map("document_counters")
+}
